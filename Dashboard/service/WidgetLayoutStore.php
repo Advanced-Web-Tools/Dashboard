@@ -1,21 +1,17 @@
 <?php
 namespace Dashboard\service;
-use database\interface\ITransactionalProvider;
-use database\provider\DatabaseProvider;
+use dbms\facade\DataBase;
+use dbms\query\Filter;
 final class WidgetLayoutStore
 {
-    public function __construct(private readonly ITransactionalProvider $provider = new DatabaseProvider()) {}
+    public function __construct(private readonly DataBase $database = new DataBase()) {}
     public function load(int $adminId): array
     {
         if ($adminId < 1) {
             throw new \InvalidArgumentException("Invalid admin ID.");
         }
-        $statement = $this->provider->execute(
-            "SELECT payload, revision FROM dashboard_widget_layout WHERE admin_id = :admin_id",
-            [":admin_id" => $adminId],
-        );
-        $row = $statement->fetch(\PDO::FETCH_ASSOC);
-        $statement->closeCursor();
+        $row = $this->database->source('dashboard_widget_layout')->select(['payload', 'revision'])
+            ->whereEquals('admin_id', $adminId)->first();
         if (!$row) {
             return ["revision" => 0, "order" => [], "visibility" => []];
         }
@@ -39,7 +35,7 @@ final class WidgetLayoutStore
         if ($expected < 0) {
             throw new \InvalidArgumentException("Invalid revision.");
         }
-        return $this->provider->transaction(function () use ($adminId, $expected, $layout) {
+        return $this->database->transaction(function () use ($adminId, $expected, $layout) {
             $current = $this->load($adminId);
             if ($current["revision"] !== $expected) {
                 throw new LayoutConflict(
@@ -52,17 +48,14 @@ final class WidgetLayoutStore
                 JSON_THROW_ON_ERROR,
             );
             $bindings = [
-                ":admin_id" => $adminId,
-                ":payload" => $payload,
-                ":revision" => $revision,
-                ":updated_at" => gmdate("Y-m-d H:i:s"),
+                "admin_id" => $adminId,
+                "payload" => $payload,
+                "revision" => $revision,
+                "updated_at" => gmdate("Y-m-d H:i:s"),
             ];
             if ($expected === 0) {
                 try {
-                    $statement = $this->provider->execute(
-                        "INSERT INTO dashboard_widget_layout (admin_id,payload,revision,updated_at) VALUES (:admin_id,:payload,:revision,:updated_at)",
-                        $bindings,
-                    );
+                    $this->database->source('dashboard_widget_layout')->insert($bindings);
                 } catch (\Throwable $e) {
                     $duplicate = $e instanceof \PDOException && str_starts_with((string) $e->getCode(), "23");
                     $previous = $e->getPrevious();
@@ -78,16 +71,13 @@ final class WidgetLayoutStore
                     throw $e;
                 }
             } else {
-                $bindings[":expected"] = $expected;
-                $statement = $this->provider->execute(
-                    "UPDATE dashboard_widget_layout SET payload=:payload, revision=:revision, updated_at=:updated_at WHERE admin_id=:admin_id AND revision=:expected",
-                    $bindings,
-                );
-                if ($statement->rowCount() !== 1) {
+                $query = $this->database->source('dashboard_widget_layout')
+                    ->where(Filter::allOf(Filter::eq('admin_id', $adminId), Filter::eq('revision', $expected)));
+                unset($bindings['admin_id']);
+                if (!$this->database->updateMatching($query, $bindings)) {
                     throw new LayoutConflict("Your dashboard changed in another tab.");
                 }
             }
-            $statement->closeCursor();
             return [
                 "revision" => $revision,
                 "order" => $layout["order"],

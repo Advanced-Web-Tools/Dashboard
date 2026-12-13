@@ -16,7 +16,7 @@
     $activeAdminName = trim(($activeAdmin->firstname ?? '') . ' ' . ($activeAdmin->lastname ?? ''));
     $activeAdminPicture = trim($activeAdmin->profile_picture ?? '');
 @endphp
-<body class="awt-ui" data-dashboard-user="{{ $activeAdminAuthenticated ? $activeAdmin->getKey() : '' }}">
+<body class="awt-ui" data-dashboard-user="{{ $activeAdminAuthenticated ? $activeAdmin->id : '' }}">
 <div class="app-shell">
     <aside id="dashboard-sidebar" class="sidebar" aria-label="Sidebar">
         <header class="sidebar-header">

@@ -1,24 +1,27 @@
 <?php
+
 namespace Dashboard\service;
-use database\creator\{TableWizard, ColumnCreator};
+
+use dbms\DBMS;
+use dbms\facade\Field;
+use dbms\field\FieldDefault;
+use dbms\interfaces\ISourceManager;
+
 final class WidgetSchema
 {
-    public static function install(int $packageId, ?TableWizard $wizard = null): void
+    public static function install(int $packageId, ?ISourceManager $schema = null): void
     {
-        $wizard ??= TableWizard::create($packageId);
-        if ($wizard->tableExists("dashboard_widget_layout")) {
+        $schema ??= DBMS::configure()->open()->schema();
+        if ($schema->sourceExists('dashboard_widget_layout')) {
             return;
         }
-        $ok = $wizard
-            ->addColumn(
-                ColumnCreator::INT("admin_id")->primary()->foreignKey("awt_admin", "id", onDelete: "CASCADE"),
-            )
-            ->addColumn(ColumnCreator::LONGTEXT("payload"))
-            ->addColumn(ColumnCreator::INT("revision")->unsigned()->default("0"))
-            ->addColumn(ColumnCreator::DATETIME("updated_at"))
-            ->createTable("dashboard_widget_layout");
-        if (!$ok) {
-            throw new \RuntimeException("Could not create dashboard widget layout table.");
-        }
+
+        $schema->define('dashboard_widget_layout')->ownedBy($packageId)
+            ->field(Field::INT('admin_id')->primary())
+            ->field(Field::TEXT('payload'))
+            ->field(Field::INT('revision')->default(FieldDefault::integer()))
+            ->field(Field::DATETIME('updated_at'))
+            ->foreignKey('fk_dashboard_widget_admin', ['admin_id'], 'awt_admin', ['id'], 'CASCADE')
+            ->create();
     }
 }

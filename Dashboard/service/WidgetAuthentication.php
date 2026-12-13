@@ -7,9 +7,9 @@ final class WidgetAuthentication
     public function current(): ?WidgetUser
     {
         $admin = new Admin();
-        if (!$admin->checkAuthentication() || !$admin->getKey() || $admin->permission_level === null) {
+        if (!$admin->checkAuthentication() || !$admin->id || $admin->permission_level === null) {
             return null;
         }
-        return new WidgetUser($admin->getKey(), (int) $admin->permission_level);
+        return new WidgetUser($admin->id, (int) $admin->permission_level);
     }
 }
